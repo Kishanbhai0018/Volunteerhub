@@ -12,17 +12,29 @@ const provisionInitialAdmin = async () => {
     const adminEmail = process.env.INITIAL_ADMIN_EMAIL?.toLowerCase().trim();
     const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
 
+    // Skip silently if bootstrap variables are not configured
     if (!adminEmail || !adminPassword) {
       return;
     }
 
-    // Check if an existing admin or user already exists with this email
-    const existingUser = await User.findOne({ email: adminEmail });
-    if (existingUser) {
+    // Requirement: skip if ANY admin already exists on the platform,
+    // not just the one with this specific email.
+    const anyAdmin = await User.findOne({ role: "admin" });
+    if (anyAdmin) {
+      console.log("Admin bootstrap: an admin account already exists — skipping provisioning.");
       return;
     }
 
-    // Provision new admin safely
+    // Also guard against a non-admin account with the same email
+    const emailTaken = await User.findOne({ email: adminEmail });
+    if (emailTaken) {
+      console.warn(
+        `Admin bootstrap: email ${adminEmail} is already registered as a volunteer — skipping.`
+      );
+      return;
+    }
+
+    // Hash the password — never store plaintext
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(adminPassword, salt);
 
@@ -31,13 +43,15 @@ const provisionInitialAdmin = async () => {
       email: adminEmail,
       password: hashedPassword,
       role: "admin",
-      city: "Central Operations",
-      skills: ["Management", "Platform Administration"]
+      adminLevel: "super_admin"
     });
 
-    console.log(`Initial admin account provisioned safely for email: ${adminEmail}`);
+    // Log email only — never log the password
+    console.log(
+      `[Bootstrap] Initial admin account created for: ${adminEmail}. Remove INITIAL_ADMIN_* variables from .env after confirming login.`
+    );
   } catch (error) {
-    console.error("Safe admin provisioning encountered an issue:", error.message);
+    console.error("Admin bootstrap encountered an issue:", error.message);
   }
 };
 

@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { 
-  ShieldAlert, 
-  Search, 
-  Filter, 
-  RotateCw, 
-  CheckCircle2, 
-  XCircle, 
+import {
+  ShieldAlert,
+  Search,
+  Filter,
+  RotateCw,
+  CheckCircle2,
+  XCircle,
 
-  Lock, 
-  Globe 
+  Lock,
+  Globe
 } from "lucide-react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import { getSecurityLogs } from "../../services/authService";
@@ -58,7 +58,7 @@ const SecurityLogs = () => {
 
   // Filter & Search Logic
   const filteredLogs = logs.filter((log) => {
-    const matchesSearch = 
+    const matchesSearch =
       log.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
       log.ipAddress.includes(searchQuery) ||
       (log.userId?.name && log.userId.name.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -74,7 +74,7 @@ const SecurityLogs = () => {
   return (
     <DashboardLayout>
       <div className="space-y-8 pb-12 text-left">
-        
+
         {/* Header Block */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/60 pb-6">
           <div>

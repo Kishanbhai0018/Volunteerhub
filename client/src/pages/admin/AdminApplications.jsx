@@ -1,17 +1,27 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAllApplications, updateApplicationStatus } from "../../services/applicationService";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import StatusBadge from "../../components/StatusBadge";
-import { Search, Filter, AlertCircle, FileText, CheckCircle2, Clock, XCircle, MapPin, Calendar } from "lucide-react";
+import { Search, Filter, AlertCircle, FileText, CheckCircle2, Clock, XCircle, MapPin, Calendar, RotateCw, X } from "lucide-react";
 import toast from "react-hot-toast";
 import ConfirmModal from "../../components/ConfirmModal";
 
+const VALID_STATUSES = new Set(["all", "pending", "approved", "rejected"]);
+
 const AdminApplications = () => {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialStatus = VALID_STATUSES.has(searchParams.get("status"))
+    ? searchParams.get("status")
+    : "all";
+
   const [searchVolunteer, setSearchVolunteer] = useState("");
-  const [searchEvent, setSearchEvent] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchEvent, setSearchEvent] = useState(() => searchParams.get("event") || "");
+  const [eventIdFilter, setEventIdFilter] = useState(() => searchParams.get("eventId") || "");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [confirmConfig, setConfirmConfig] = useState({
     isOpen: false,
     title: "",
@@ -22,7 +32,7 @@ const AdminApplications = () => {
     type: "info"
   });
 
-  const { data: applications = [], isLoading } = useQuery({
+  const { data: applications = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["allApplications"],
     queryFn: getAllApplications,
   });
@@ -64,17 +74,32 @@ const AdminApplications = () => {
     });
   };
 
+  const handleClearFilters = () => {
+    setSearchVolunteer("");
+    setSearchEvent("");
+    setEventIdFilter("");
+    setStatusFilter("all");
+    setSearchParams({});
+  };
+
   // Filter logic
   const filteredApplications = applications.filter((app) => {
     const volunteerName = app.volunteerId?.name?.toLowerCase() || "";
+    const volunteerEmail = app.volunteerId?.email?.toLowerCase() || "";
     const eventTitle = app.eventId?.title?.toLowerCase() || "";
-    
-    const matchesVolunteer = volunteerName.includes(searchVolunteer.toLowerCase());
+    const appEventId = app.eventId?._id || "";
+
+    const matchesVolunteer =
+      volunteerName.includes(searchVolunteer.toLowerCase()) ||
+      volunteerEmail.includes(searchVolunteer.toLowerCase());
     const matchesEvent = eventTitle.includes(searchEvent.toLowerCase());
+    const matchesEventId = !eventIdFilter || appEventId === eventIdFilter;
     const matchesStatus = statusFilter === "all" || app.status === statusFilter;
 
-    return matchesVolunteer && matchesEvent && matchesStatus;
+    return matchesVolunteer && matchesEvent && matchesEventId && matchesStatus;
   });
+
+  const hasActiveFilters = Boolean(searchVolunteer || searchEvent || eventIdFilter || statusFilter !== "all");
 
   const stats = {
     total: applications.length,
@@ -102,6 +127,27 @@ const AdminApplications = () => {
     );
   }
 
+  if (isError) {
+    return (
+      <DashboardLayout>
+        <div className="max-w-xl mx-auto my-12 bg-white border border-rose-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
+          <div className="inline-flex p-3 bg-rose-50 text-rose-600 rounded-full">
+            <AlertCircle className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-800">Failed to load applications</h2>
+          <p className="text-sm text-slate-500">{error?.response?.data?.message || error?.message || "Could not retrieve volunteer applications."}</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#0b625c] text-white text-sm font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]"
+          >
+            <RotateCw className="w-4 h-4" /> Retry
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
       <div className="max-w-7xl mx-auto space-y-8 text-left">
@@ -117,7 +163,7 @@ const AdminApplications = () => {
               <span className="text-xs font-semibold text-slate-400 block uppercase tracking-wider">Total Received</span>
               <span className="text-2xl font-extrabold text-slate-800 mt-1 block">{stats.total}</span>
             </div>
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+            <div className="p-3 bg-emerald-50 text-[#0f766e] rounded-xl">
               <FileText className="w-5 h-5" />
             </div>
           </div>
@@ -175,18 +221,22 @@ const AdminApplications = () => {
                 type="text"
                 placeholder="Search Event..."
                 value={searchEvent}
-                onChange={(e) => setSearchEvent(e.target.value)}
+                onChange={(e) => {
+                  setSearchEvent(e.target.value);
+                  if (eventIdFilter) setEventIdFilter("");
+                }}
                 className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 focus:border-[#0f766e] transition-all"
               />
             </div>
           </div>
 
-          {/* Status Filter */}
-          <div className="flex items-center gap-2 w-full md:w-auto self-start md:self-auto">
+          {/* Status Filter & Clear */}
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto self-start md:self-auto">
             <Filter className="w-4 h-4 text-slate-400" />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter applications by status"
               className="px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 focus:border-[#0f766e] bg-white cursor-pointer"
             >
               <option value="all">All Statuses</option>
@@ -194,6 +244,16 @@ const AdminApplications = () => {
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
             </select>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-[#0f766e] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 rounded-xl transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                Clear
+              </button>
+            )}
           </div>
         </div>
 
@@ -207,6 +267,15 @@ const AdminApplications = () => {
             <p className="text-slate-500 max-w-xs mx-auto text-sm">
               No volunteer submissions match your current filter settings.
             </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0f766e] hover:bg-[#0b625c] rounded-xl transition-colors cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">

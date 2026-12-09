@@ -26,8 +26,18 @@ const securityLogSchema = new mongoose.Schema(
         "MFA_DISABLED",
         "PASSWORD_CHANGE",
         "SECURITY_QUESTIONS_UPDATED",
-        "UNAUTHORIZED_ACCESS_ATTEMPT"
+        "UNAUTHORIZED_ACCESS_ATTEMPT",
+        "ADMIN_REQUEST_APPROVED",
+        "ADMIN_REQUEST_REJECTED",
+        "ADMIN_LEVEL_UPDATED",
+        "ADMIN_STATUS_UPDATED",
+        "ADMIN_ROLE_UPDATED"
       ]
+    },
+    details: {
+      type: String,
+      trim: true,
+      maxlength: 300
     },
     ipAddress: {
       type: String,

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
+import { useAuth } from "../context/AuthContext";
 import { getProfile, updateProfile } from "../services/authService";
 import { uploadImage } from "../services/uploadService";
 import Loader from "../components/Loader";
@@ -22,6 +23,7 @@ import ConfirmModal from "../components/ConfirmModal";
 
 const ProfileContent = ({ profile }) => {
   const queryClient = useQueryClient();
+  const { setUser } = useAuth();
   const [activeTab, setActiveTab] = useState("personal");
   const [confirmConfig, setConfirmConfig] = useState({
     isOpen: false,
@@ -67,13 +69,16 @@ const ProfileContent = ({ profile }) => {
     onSuccess: (updatedData) => {
       toast.success("Profile updated successfully!");
       queryClient.setQueryData(["profile"], updatedData);
+      queryClient.invalidateQueries({ queryKey: ["profile"] });
 
       const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-      localStorage.setItem("user", JSON.stringify({
+      const nextUser = {
         ...storedUser,
         name: updatedData.name,
         profileImage: updatedData.profileImage
-      }));
+      };
+      localStorage.setItem("user", JSON.stringify(nextUser));
+      setUser(nextUser);
 
       // Reset password states
       setPassword("");

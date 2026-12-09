@@ -156,3 +156,128 @@ describe("Phase 2: Event Update Allowed Fields Filter", () => {
   });
 });
 
+// 5. Test Admin Dashboard Analytics Helpers
+describe("Admin Dashboard Analytics Helpers", () => {
+  const {
+    calculateMonthlyGrowth,
+    resolveAnalyticsDateRange,
+    buildDateMatch
+  } = require("../utils/analyticsHelpers");
+
+  it("does not report misleading 100% growth when previous period has zero applications", () => {
+    const result = calculateMonthlyGrowth(5, 0);
+    assert.strictEqual(result.percentage, null);
+    assert.strictEqual(result.isNewBaseline, true);
+    assert.strictEqual(result.hasPreviousData, false);
+    assert.strictEqual(result.currentCount, 5);
+    assert.strictEqual(result.previousCount, 0);
+  });
+
+  it("returns 0% growth when both current and previous periods have zero applications", () => {
+    const result = calculateMonthlyGrowth(0, 0);
+    assert.strictEqual(result.percentage, 0);
+    assert.strictEqual(result.isNewBaseline, false);
+  });
+
+  it("calculates positive and negative percentage growth accurately when baseline > 0", () => {
+    const up = calculateMonthlyGrowth(15, 10);
+    assert.strictEqual(up.percentage, 50);
+    assert.strictEqual(up.hasPreviousData, true);
+
+    const down = calculateMonthlyGrowth(5, 10);
+    assert.strictEqual(down.percentage, -50);
+    assert.strictEqual(down.hasPreviousData, true);
+  });
+
+  it("rejects custom date ranges where startDate is after endDate", () => {
+    const resolved = resolveAnalyticsDateRange({
+      startDate: "2026-12-10",
+      endDate: "2026-12-01"
+    });
+    assert.strictEqual(resolved.error, "Start date cannot be after end date.");
+  });
+
+  it("resolves preset 30d range and builds MongoDB createdAt filter", () => {
+    const fixedNow = new Date("2026-12-03T12:00:00.000Z");
+    const resolved = resolveAnalyticsDateRange({ range: "30d" }, fixedNow);
+    assert.strictEqual(resolved.range, "30d");
+    assert.ok(resolved.startDate instanceof Date);
+    assert.ok(resolved.endDate instanceof Date);
+    assert.ok(resolved.startDate < resolved.endDate);
+
+    const match = buildDateMatch(resolved);
+    assert.ok(match.createdAt.$gte instanceof Date);
+    assert.ok(match.createdAt.$lte instanceof Date);
+  });
+
+  it("returns empty match filter for 'all' range", () => {
+    const resolved = resolveAnalyticsDateRange({ range: "all" });
+    assert.deepStrictEqual(buildDateMatch(resolved), {});
+  });
+
+  it("does not report misleading -100% growth when current incomplete month has zero applications", () => {
+    const result = calculateMonthlyGrowth(0, 3, {
+      isIncompleteCurrentPeriod: true,
+      comparisonLabel: "this month vs prev month"
+    });
+    assert.strictEqual(result.percentage, null);
+    assert.strictEqual(result.status, "month_in_progress");
+    assert.strictEqual(result.previousCount, 3);
+    assert.strictEqual(result.currentCount, 0);
+  });
+
+  it("computes previous comparison period bounds accurately for bounded ranges", () => {
+    const { getPreviousPeriodBounds } = require("../utils/analyticsHelpers");
+    const fixedNow = new Date("2026-12-04T12:00:00.000Z");
+    const current = resolveAnalyticsDateRange({ range: "30d" }, fixedNow);
+    const previous = getPreviousPeriodBounds(current);
+
+    assert.ok(previous.startDate < previous.endDate);
+    assert.strictEqual(previous.endDate.getTime(), current.startDate.getTime() - 1);
+  });
+});
+
+// 6. Test Super Admin Authorization Middleware
+describe("Multi-Admin & Super Admin Authorization", () => {
+  const adminOnly = require("../middleware/roleMiddleware");
+  const { superAdminOnly } = adminOnly;
+
+  it("permits super_admin users", () => {
+    let nextCalled = false;
+    const req = { user: { role: "admin", adminLevel: "super_admin", isActive: true } };
+    const res = {
+      status(c) { this.statusCode = c; return this; },
+      json(d) { this.body = d; return this; }
+    };
+    superAdminOnly(req, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, true);
+  });
+
+  it("blocks standard admin users from superAdminOnly routes", () => {
+    let nextCalled = false;
+    let code = null;
+    const req = { user: { role: "admin", adminLevel: "admin", isActive: true } };
+    const res = {
+      status(c) { code = c; return this; },
+      json(d) { this.body = d; return this; }
+    };
+    superAdminOnly(req, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(code, 403);
+  });
+
+  it("blocks suspended admin accounts in adminOnly", () => {
+    let nextCalled = false;
+    let code = null;
+    const req = { user: { role: "admin", adminLevel: "super_admin", isActive: false } };
+    const res = {
+      status(c) { code = c; return this; },
+      json(d) { this.body = d; return this; }
+    };
+    adminOnly(req, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(code, 403);
+  });
+});
+
+

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { 
   Users, 
@@ -26,13 +27,15 @@ import StatusBadge from "../components/StatusBadge";
 import Loader from "../components/Loader";
 
 const Volunteers = () => {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") || "");
   const [selectedCity, setSelectedCity] = useState("all");
   const [selectedSkill, setSelectedSkill] = useState("all");
-  const [activeVolunteer, setActiveVolunteer] = useState(null);
+  const [selectedVolunteerOverride, setSelectedVolunteerOverride] = useState(null);
+  const [dismissedParamId, setDismissedParamId] = useState("");
 
   // Fetch volunteers summary (with application counts aggregated from backend)
-  const { data: volunteers = [], isLoading: isVolunteersLoading } = useQuery({
+  const { data: volunteers = [], isLoading: isVolunteersLoading, isError, error, refetch } = useQuery({
     queryKey: ["adminVolunteers"],
     queryFn: getVolunteers
   });
@@ -43,12 +46,53 @@ const Volunteers = () => {
     queryFn: getAllApplications
   });
 
+  const urlVolunteerId = searchParams.get("volunteerId") || "";
+  const activeVolunteer = useMemo(() => {
+    if (selectedVolunteerOverride) return selectedVolunteerOverride;
+    if (urlVolunteerId && urlVolunteerId !== dismissedParamId) {
+      return volunteers.find((v) => v._id === urlVolunteerId) || null;
+    }
+    return null;
+  }, [selectedVolunteerOverride, urlVolunteerId, dismissedParamId, volunteers]);
+
+  const setActiveVolunteer = (vol) => {
+    if (!vol) {
+      setSelectedVolunteerOverride(null);
+      if (urlVolunteerId) {
+        setDismissedParamId(urlVolunteerId);
+        const next = new URLSearchParams(searchParams);
+        next.delete("volunteerId");
+        setSearchParams(next, { replace: true });
+      }
+      return;
+    }
+    setSelectedVolunteerOverride(vol);
+  };
+
   if (isVolunteersLoading || isApplicationsLoading) {
     return (
       <DashboardLayout>
         <div className="min-h-[70vh] flex flex-col items-center justify-center gap-4">
           <Loader />
           <p className="text-slate-500 font-medium">Analyzing volunteer database...</p>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <DashboardLayout>
+        <div className="max-w-lg mx-auto my-12 bg-white border border-rose-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
+          <h2 className="text-xl font-bold text-slate-800">Failed to load volunteers</h2>
+          <p className="text-sm text-slate-500">{error?.response?.data?.message || error?.message || "Could not load volunteer directory."}</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0b3a2c] text-white text-sm font-bold cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       </DashboardLayout>
     );
@@ -185,7 +229,7 @@ const Volunteers = () => {
                           className="w-12 h-12 rounded-full object-cover border border-slate-100" 
                         />
                       ) : (
-                        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                        <div className="w-12 h-12 rounded-full bg-[#0f4c3a] text-white flex items-center justify-center font-bold text-lg shadow-sm">
                           {vol.name.charAt(0)}
                         </div>
                       )}
@@ -288,7 +332,7 @@ const Volunteers = () => {
                       className="w-11 h-11 rounded-full object-cover border border-slate-100 shadow-sm" 
                     />
                   ) : (
-                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                    <div className="w-11 h-11 rounded-full bg-[#0f4c3a] text-white flex items-center justify-center font-bold text-lg shadow-sm">
                       {activeVolunteer.name.charAt(0)}
                     </div>
                   )}

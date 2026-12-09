@@ -162,6 +162,20 @@ const loginUser = async (req, res) => {
       });
     }
 
+    if (user.isActive === false) {
+      await logSecurityEvent({
+        req,
+        userId: user._id,
+        email: user.email,
+        eventType: "LOGIN_FAILURE",
+        status: "failure",
+        details: "Login blocked: account suspended"
+      });
+      return res.status(403).json({
+        message: "Your account has been suspended. Please contact a Super Admin.",
+      });
+    }
+
     if (user.mfaEnabled) {
       // Generate secure 6-digit OTP
       const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -221,6 +235,9 @@ const loginUser = async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      adminLevel: user.role === "admin" ? (user.adminLevel || "admin") : undefined,
+      isActive: user.isActive !== false,
+      profileImage: user.profileImage || "",
       token,
     });
   } catch (error) {
@@ -323,6 +340,8 @@ const updateProfile = async (req, res) => {
       name: updatedUser.name,
       email: updatedUser.email,
       role: updatedUser.role,
+      adminLevel: updatedUser.role === "admin" ? (updatedUser.adminLevel || "admin") : undefined,
+      isActive: updatedUser.isActive !== false,
       phone: updatedUser.phone,
       city: updatedUser.city,
       profileImage: updatedUser.profileImage,
@@ -350,6 +369,11 @@ const verifyMfa = async (req, res) => {
     const user = await User.findById(decoded.id);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
+    }
+    if (user.isActive === false) {
+      return res.status(403).json({
+        message: "Your account has been suspended. Please contact a Super Admin.",
+      });
     }
 
     if (!user.mfaSecret || !user.mfaSecretExpires || Date.now() > user.mfaSecretExpires) {
@@ -404,6 +428,9 @@ const verifyMfa = async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      adminLevel: user.role === "admin" ? (user.adminLevel || "admin") : undefined,
+      isActive: user.isActive !== false,
+      profileImage: user.profileImage || "",
       token: authToken,
     });
   } catch (error) {

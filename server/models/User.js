@@ -26,6 +26,17 @@ const userSchema = new mongoose.Schema(
       default: "volunteer"
     },
 
+    adminLevel: {
+      type: String,
+      enum: ["super_admin", "admin"],
+      default: "admin"
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true
+    },
+
     phone: {
       type: String
     },
