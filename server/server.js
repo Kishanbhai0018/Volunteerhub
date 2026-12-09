@@ -46,6 +46,9 @@ validateEnvironment();
 
 const app = express();
 
+// Trust reverse proxy headers (required on Render for rate-limiting & secure cookies)
+app.set("trust proxy", 1);
+
 // Connect to MongoDB if not running in isolated test mode
 if (process.env.NODE_ENV !== "test") {
   connectDB();
@@ -56,12 +59,17 @@ app.use(helmet({
   crossOriginResourcePolicy: false // Allow loading Cloudinary images cross-origin
 }));
 
-// Configure CORS with credentials support
-const allowedOrigins = [
+// Configure CORS with credentials support (normalize trailing slashes & comma-separated CLIENT_URL)
+const configuredOrigins = (process.env.CLIENT_URL || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set([
   "http://localhost:5173",
   "https://volunteerhub-client.vercel.app",
-  process.env.CLIENT_URL
-].filter(Boolean);
+  ...configuredOrigins
+]));
 
 app.use(cors({
   origin: allowedOrigins,
